@@ -35,10 +35,3 @@ jobs:
 
       - name: Publish report to step summary
         run: cat tmp/repo-drift-report.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload report artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: repo-drift-report
-          path: tmp/repo-drift-report.md
-          retention-days: 30

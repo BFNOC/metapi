@@ -44,6 +44,7 @@ jobs:
           name: metapi-dist-${{ github.sha }}
           path: dist
           if-no-files-found: error
+          retention-days: 1
 
   build-packages:
     name: Build Desktop Package (${{ matrix.platform }})
@@ -251,6 +252,7 @@ jobs:
             release/latest*.json
             release/builder-debug.yml
           if-no-files-found: error
+          retention-days: 1
 
   publish-release:
     name: Publish GitHub Release
@@ -275,4 +277,3 @@ jobs:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           files: release-assets/*
-

@@ -1,0 +1,84 @@
+name: Cleanup Completed Workflow Runs
+
+on:
+  schedule:
+    - cron: '23 3 * * 0'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    name: Delete Old Completed Runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Delete completed workflow runs older than 30 days
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          cutoff="$(date -u -d '30 days ago' +'%Y-%m-%dT%H:%M:%SZ')"
+          response_file="$(mktemp)"
+          run_ids_file="$(mktemp)"
+          trap 'rm -f "$response_file" "$run_ids_file"' EXIT
+
+          if ! gh api \
+            --method GET \
+            --paginate \
+            --slurp \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GH_REPO}/actions/runs" \
+            -f status=completed \
+            -f "created=<${cutoff}" \
+            -F per_page=100 > "$response_file"; then
+            echo "::error::Failed to list completed workflow runs."
+            exit 1
+          fi
+
+          if ! jq -e --arg cutoff "$cutoff" '
+            type == "array"
+            and all(.[]; (.workflow_runs | type) == "array")
+            and all(.[].workflow_runs[];
+              (.id | type) == "number"
+              and .status == "completed"
+              and (.created_at | type) == "string"
+              and .created_at < $cutoff
+            )
+          ' "$response_file" >/dev/null; then
+            echo "::error::Workflow run response was invalid or contained an unsafe candidate."
+            exit 1
+          fi
+
+          if ! jq -r '.[].workflow_runs[].id' "$response_file" > "$run_ids_file"; then
+            echo "::error::Failed to parse workflow run IDs."
+            exit 1
+          fi
+
+          if [ ! -s "$run_ids_file" ]; then
+            echo "No completed workflow runs older than ${cutoff}."
+            exit 0
+          fi
+
+          delete_failures=0
+          while IFS= read -r run_id; do
+            if gh api \
+              --method DELETE \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "/repos/${GH_REPO}/actions/runs/${run_id}" >/dev/null; then
+              echo "Deleted workflow run ${run_id}."
+            else
+              echo "::warning::Failed to delete workflow run ${run_id}; continuing."
+              delete_failures=$((delete_failures + 1))
+            fi
+          done < "$run_ids_file"
+
+          echo "Cleanup finished with ${delete_failures} deletion failure(s)."

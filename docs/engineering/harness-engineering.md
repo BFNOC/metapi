@@ -133,7 +133,7 @@ The harness loop is intentionally conservative:
 
 1. rules are encoded in repo docs and executable checks
 2. CI blocks new drift
-3. a scheduled workflow generates a drift report artifact
+3. a scheduled workflow publishes a drift report in the run summary
 4. targeted cleanup PRs can remove tracked debt in small slices
 
 The goal is steady principal payments on technical debt, not occasional heroic
